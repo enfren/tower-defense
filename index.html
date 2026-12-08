@@ -1,252 +1,725 @@
 <!DOCTYPE html>
 <html>
 <head>
+<meta charset="UTF-8">
+<title>Tower Defense</title>
 <style>
-  body { margin: 0; background: #0a0a0a; display: flex; flex-direction: column; align-items: center; font-family: monospace; color: #fff; }
-  canvas { border: 2px solid #444; cursor: crosshair; }
-  #hud { padding: 10px; font-size: 16px; }
-  button { font-size: 14px; padding: 4px 12px; cursor: pointer; background: #2a6; color: #fff; border: none; border-radius: 3px; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: monospace; overflow: hidden; }
+  #scores {
+    color: #f0d78c; display: flex; justify-content: center; align-items: center;
+    gap: 16px; padding: 4px 16px; font-size: 11px;
+    background: linear-gradient(180deg, #2a1f06, #1e1705);
+    border: 1px solid #4a3a12; border-radius: 4px;
+    box-shadow: inset 0 1px 0 rgba(255,215,0,0.05);
+    margin-bottom: 6px;
+  }
+  #scores span { background: #161103; padding: 2px 8px; border-radius: 3px; border: 1px solid #3a2e0e; }
+  #trophyBtn {
+    background: #161103; border: 1px solid #3a2e0e; border-radius: 3px;
+    padding: 2px 8px; font-size: 11px; cursor: pointer; color: #f0d78c;
+    box-shadow: 0 0 4px rgba(240,215,140,0.08);
+  }
+  #trophyBtn:hover { background: #1e1705; }
+  #hud {
+    color: #f0d78c; display: flex; justify-content: center; align-items: center;
+    gap: 12px; padding: 8px 16px; font-size: 13px;
+    background: linear-gradient(180deg, #3d2e0a, #2a1f06);
+    border: 1px solid #5c4a1e; border-radius: 6px;
+    box-shadow: inset 0 1px 0 rgba(255,215,0,0.08), 0 2px 8px rgba(0,0,0,0.6);
+    margin-bottom: 8px;
+  }
+  #hud span {
+    background: #1e1705; padding: 5px 12px; border-radius: 4px;
+    border: 1px solid #4a3a12;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 4px rgba(240,215,140,0.1);
+  }
+  .tower-btn {
+    cursor: pointer; padding: 5px 12px; border-radius: 4px; border: 2px solid transparent;
+    font-family: monospace; font-size: 12px; color: #fff;
+    box-shadow: 0 0 4px rgba(240,215,140,0.1), 0 2px 3px rgba(0,0,0,0.4);
+    transition: border-color 0.15s;
+  }
+  .tower-btn.selected { border-color: #f0d78c; }
+  #archerBtn { background: #27ae60; }
+  #crossbowBtn { background: #2980b9; }
+  #wizardBtn { background: #8e44ad; }
+  #startBtn {
+    background: #1e1705; border: 1px solid #4a3a12; cursor: pointer;
+    padding: 5px 12px; border-radius: 4px; color: #f0d78c;
+    font-family: monospace; font-size: 13px;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 4px rgba(240,215,140,0.1);
+  }
+  #startBtn:hover { background: #2a1f06; }
+  #startBtn:disabled { opacity: 0.4; cursor: default; }
+  #startBtn.pulse { animation: glow 4s ease-in-out infinite; }
+  @keyframes glow {
+    0%, 100% { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 4px rgba(240,215,140,0.1); }
+    50% { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 14px rgba(240,215,140,0.5), 0 0 24px rgba(240,215,140,0.2); }
+  }
+  canvas { border: 4px solid #0f3460; border-radius: 4px; cursor: crosshair; }
 </style>
 </head>
 <body>
-<div id="hud">💰 <span id="gold">100</span> &nbsp; ❤️ <span id="lives">10</span> &nbsp; 🌊 <span id="wave">0</span>
-  <button onclick="startWave()">Start Wave</button>
+<div id="scores">
+  <button id="trophyBtn">🏆</button>
+  <span>1: <b id="s1">-</b></span>
+  <span>2: <b id="s2">-</b></span>
+  <span>3: <b id="s3">-</b></span>
+  <span>4: <b id="s4">-</b></span>
+  <span>5: <b id="s5">-</b></span>
 </div>
-<canvas id="c" width="640" height="480"></canvas>
+<div id="hud">
+  <span>💰 <b id="gold">100</b></span>
+  <span>❤️ <b id="lives">100</b></span>
+  <span>🌊 <b id="wave">0</b></span>
+  <button class="tower-btn selected" id="archerBtn">🏹 10g</button>
+  <button class="tower-btn" id="crossbowBtn">🎯 20g</button>
+  <button class="tower-btn" id="wizardBtn">🔮 30g</button>
+  <button id="startBtn" class="pulse">▶ Start</button>
+</div>
+<canvas id="c"></canvas>
+
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const TILE = 40, COLS = 16, ROWS = 12;
+const COLS = 50, ROWS = 50;
+let GRID, W, H;
 
-const PATH = [
-  [0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[5,4],[5,5],[5,6],[5,7],[5,8],
-  [5,9],[5,10],[5,11],[4,11],[3,11],[2,11],[1,11],[0,11]
-];
-const pathPx = PATH.map(([c,r]) => ({ x: c*TILE + TILE/2, y: r*TILE + TILE/2 }));
-
-let gold = 100, lives = 10, wave = 0, gameRunning = true;
-let towers = [], enemies = [], projectiles = [];
-let spawnQueue = 0, spawnTimer = 0;
-
-const TOWER_COST = 25, TOWER_RANGE = 110, TOWER_DAMAGE = 20, TOWER_COOLDOWN = 25;
-
-canvas.addEventListener('click', e => {
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-  const col = Math.floor(mx / TILE), row = Math.floor(my / TILE);
-  if (PATH.some(([c,r]) => c === col && r === row)) return;
-  if (towers.some(t => t.col === col && t.row === row)) return;
-  if (gold < TOWER_COST) return;
-  gold -= TOWER_COST;
-  towers.push({ x: col*TILE + TILE/2, y: row*TILE + TILE/2, col, row, cooldown: 0 });
-  updateHUD();
-});
-
-function startWave() {
-  wave++;
-  spawnQueue = 5 + wave * 2;
-  spawnTimer = 0;
-  updateHUD();
+let sessionScores = [];
+function recordScore(score) {
+  sessionScores.push(score);
+  sessionScores.sort((a, b) => b - a);
+  sessionScores = sessionScores.slice(0, 5);
+  for (let i = 0; i < 5; i++) {
+    document.getElementById('s' + (i + 1)).textContent = sessionScores[i] !== undefined ? sessionScores[i] : '-';
+  }
 }
 
-function update() {
-  if (spawnQueue > 0) {
-    spawnTimer--;
-    if (spawnTimer <= 0) {
-      spawnTimer = 30;
-      spawnQueue--;
-      enemies.push({ x: pathPx[0].x, y: pathPx[0].y, pathIdx: 0, hp: 40 + wave*15, maxHp: 40 + wave*15, speed: 1.2 });
+function resize() {
+  GRID = Math.max(10, Math.floor(Math.min(window.innerWidth * 0.9, window.innerHeight * 0.9) / COLS));
+  W = canvas.width = COLS * GRID;
+  H = canvas.height = ROWS * GRID;
+  buildPath();
+  buildMountains();
+  buildDecorations();
+  buildHills();
+}
+
+function snap(v) { return Math.floor(v / GRID) * GRID + GRID / 2; }
+
+let path = [];
+function buildPath() {
+  path = [
+    {x: snap(2*GRID), y: snap(H*0.5)},
+    {x: snap(W*0.15), y: snap(H*0.5)},
+    {x: snap(W*0.15), y: snap(H*0.25)},
+    {x: snap(W*0.3), y: snap(H*0.25)},
+    {x: snap(W*0.3), y: snap(H*0.75)},
+    {x: snap(W*0.45), y: snap(H*0.75)},
+    {x: snap(W*0.45), y: snap(H*0.25)},
+    {x: snap(W*0.6), y: snap(H*0.25)},
+    {x: snap(W*0.6), y: snap(H*0.75)},
+    {x: snap(W*0.75), y: snap(H*0.75)},
+    {x: snap(W*0.75), y: snap(H*0.5)},
+    {x: W - GRID, y: snap(H*0.5)}
+  ];
+}
+
+const TOWER_TYPES = {
+  archer:   { cost: 10, range: 3, damage: 15, rate: 18, color: '#27ae60', dark: '#1e8449' },
+  crossbow: { cost: 20, range: 5, damage: 25, rate: 35, color: '#2980b9', dark: '#1a5276' },
+  wizard:   { cost: 30, range: 4, damage: 40, rate: 55, color: '#8e44ad', dark: '#6c3483' }
+};
+let selectedTower = 'archer';
+
+let gold = 100, lives = 100, wave = 0;
+let towers = [], enemies = [], projectiles = [], particles = [];
+let waveActive = false, spawnQueue = 0, spawnTimer = 0;
+let mouseX = -100, mouseY = -100;
+let gameOver = false, gameWon = false;
+let bossToSpawn = null, bossSpawned = false;
+let totalGoldEarned = 0;
+
+const btns = { archer: document.getElementById('archerBtn'), crossbow: document.getElementById('crossbowBtn'), wizard: document.getElementById('wizardBtn') };
+Object.entries(btns).forEach(([key, btn]) => {
+  btn.addEventListener('click', () => {
+    selectedTower = key;
+    Object.values(btns).forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+  });
+});
+
+let decorations = [];
+function buildDecorations() {
+  decorations = [];
+  for (let i = 0; i < 50; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    if (y < 5 * GRID || y > H - 5 * GRID) continue;
+    let onPath = false;
+    for (let j = 0; j < path.length - 1; j++) {
+      const p1 = path[j], p2 = path[j+1];
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) continue;
+      const t = Math.max(0, Math.min(1, ((x-p1.x)*dx + (y-p1.y)*dy) / (len*len)));
+      const px = p1.x + t*dx, py = p1.y + t*dy;
+      if (Math.hypot(x - px, y - py) < GRID * 2.5) { onPath = true; break; }
+    }
+    if (!onPath) {
+      decorations.push({ x, y, type: Math.random() > 0.6 ? 'tree' : (Math.random() > 0.5 ? 'rock' : 'bush'), size: GRID * 0.3 + Math.random() * GRID * 0.3 });
     }
   }
+}
 
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    const e = enemies[i];
-    if (e.pathIdx >= pathPx.length - 1) {
-      enemies.splice(i, 1);
-      lives--;
-      if (lives <= 0) gameRunning = false;
-      updateHUD();
-      continue;
-    }
-    const target = pathPx[e.pathIdx + 1];
-    const dx = target.x - e.x, dy = target.y - e.y;
-    const dist = Math.sqrt(dx*dx + dy*dy);
-    if (dist < 2) e.pathIdx++;
-    else { e.x += (dx/dist)*e.speed; e.y += (dy/dist)*e.speed; }
+let mountains = [];
+function buildMountains() {
+  mountains = [];
+  let x = 10;
+  while (x < W - 20) {
+    const w = GRID * 2 + Math.random() * GRID * 2;
+    const h = GRID * 1.5 + Math.random() * GRID * 1;
+    mountains.push({ x: x + w/2, baseY: 3 * GRID, peakY: 3 * GRID - h, w, side: 'top' });
+    x += w * (0.5 + Math.random() * 0.4);
   }
+  x = 10;
+  while (x < W - 20) {
+    const w = GRID * 2 + Math.random() * GRID * 2;
+    const h = GRID * 1.5 + Math.random() * GRID * 1;
+    mountains.push({ x: x + w/2, baseY: H, peakY: H - h, w, side: 'bottom' });
+    x += w * (0.5 + Math.random() * 0.4);
+  }
+}
 
-  for (const t of towers) {
-    if (t.cooldown > 0) { t.cooldown--; continue; }
-    let closest = null, minD = TOWER_RANGE;
+let hills = [];
+function buildHills() {
+  hills = [];
+  for (let i = 1; i < path.length - 1; i++) {
+    const prev = path[i-1], cur = path[i], next = path[i+1];
+    const dx1 = cur.x - prev.x, dy1 = cur.y - prev.y;
+    const dx2 = next.x - cur.x, dy2 = next.y - cur.y;
+    if (Math.abs(dx1) !== Math.abs(dx2) || Math.abs(dy1) !== Math.abs(dy2)) {
+      const offset = GRID * 1.5;
+      const angle = Math.atan2(dy2, dx2);
+      const side = (i % 2 === 0) ? 1 : -1;
+      const hx = cur.x + Math.cos(angle + Math.PI/2 * side) * offset;
+      const hy = cur.y + Math.sin(angle + Math.PI/2 * side) * offset;
+      if (hx > GRID && hx < W - GRID && hy > 5*GRID && hy < H - 5*GRID) {
+        hills.push({ x: hx, y: hy, w: GRID, h: GRID * 0.6, dir: side });
+      }
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = GRID * 5 + Math.random() * (W - GRID * 10);
+    const y = 6 * GRID + Math.random() * (H - 12 * GRID);
+    let onPath = false;
+    for (let j = 0; j < path.length - 1; j++) {
+      const p1 = path[j], p2 = path[j+1];
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) continue;
+      const t = Math.max(0, Math.min(1, ((x-p1.x)*dx + (y-p1.y)*dy) / (len*len)));
+      const px = p1.x + t*dx, py = p1.y + t*dy;
+      if (Math.hypot(x - px, y - py) < GRID * 2.5) { onPath = true; break; }
+    }
+    if (!onPath) hills.push({ x, y, w: GRID, h: GRID * 0.5, dir: Math.random() > 0.5 ? 1 : -1 });
+  }
+}
+
+function snapToGrid(x, y) { return { x: Math.floor(x / GRID) * GRID + GRID / 2, y: Math.floor(y / GRID) * GRID + GRID / 2 }; }
+
+function isOnPath(x, y, margin) {
+  margin = margin || GRID * 1.2;
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i], p2 = path[i+1];
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    const t = Math.max(0, Math.min(1, ((x-p1.x)*dx + (y-p1.y)*dy) / (len*len)));
+    const px = p1.x + t*dx, py = p1.y + t*dy;
+    if (Math.hypot(x - px, y - py) < margin) return true;
+  }
+  return false;
+}
+
+function isOnTower(x, y) { return towers.some(t => Math.hypot(t.x - x, t.y - y) < GRID * 0.9); }
+function isValidPlacement(x, y) { return !isOnPath(x, y) && !isOnTower(x, y) && x > GRID/2 && x < W - GRID/2 && y > GRID/2 && y < H - GRID/2; }
+
+class Tower {
+  constructor(x, y, type) {
+    this.x = x; this.y = y; this.type = type;
+    const d = TOWER_TYPES[type];
+    this.range = d.range * GRID; this.damage = d.damage; this.cooldown = 0; this.rate = d.rate;
+  }
+  update() {
+    if (this.cooldown > 0) { this.cooldown--; return; }
+    let closest = null, minDist = Infinity;
     for (const e of enemies) {
-      const d = Math.hypot(e.x - t.x, e.y - t.y);
-      if (d < minD) { minD = d; closest = e; }
+      const d = Math.hypot(e.x - this.x, e.y - this.y);
+      if (d < this.range && d < minDist) { minDist = d; closest = e; }
     }
     if (closest) {
-      t.cooldown = TOWER_COOLDOWN;
-      projectiles.push({ x: t.x, y: t.y, target: closest, speed: 6, damage: TOWER_DAMAGE });
+      const def = TOWER_TYPES[this.type];
+      projectiles.push({x: this.x, y: this.y, target: closest, speed: GRID * 0.4, damage: this.damage, color: def.color});
+      this.cooldown = this.rate;
     }
   }
-
-  for (let i = projectiles.length - 1; i >= 0; i--) {
-    const p = projectiles[i];
-    if (!enemies.includes(p.target)) { projectiles.splice(i, 1); continue; }
-    const dx = p.target.x - p.x, dy = p.target.y - p.y;
-    const d = Math.sqrt(dx*dx + dy*dy);
-    if (d < 6) {
-      p.target.hp -= p.damage;
-      if (p.target.hp <= 0) { enemies.splice(enemies.indexOf(p.target), 1); gold += 5; updateHUD(); }
-      projectiles.splice(i, 1);
-    } else { p.x += (dx/d)*p.speed; p.y += (dy/d)*p.speed; }
+  draw() {
+    const def = TOWER_TYPES[this.type];
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.range, 0, Math.PI*2);
+    ctx.fillStyle = def.color + '08';
+    ctx.fill();
+    const s = GRID * 0.6;
+    ctx.fillStyle = def.color;
+    ctx.fillRect(this.x - s/2, this.y - s/2, s, s);
+    ctx.fillStyle = def.dark;
+    ctx.fillRect(this.x - s*0.3, this.y - s*0.7, s*0.6, s*0.35);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${GRID * 0.5}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(this.type === 'archer' ? '🏹' : this.type === 'wizard' ? '🔮' : '🎯', this.x, this.y + GRID * 0.2);
+    ctx.textAlign = 'left';
   }
+}
+
+class Enemy {
+  constructor(hp, speed, reward, isBoss, bossType) {
+    this.hp = hp; this.maxHp = hp; this.speed = speed * GRID * 0.04; this.reward = reward;
+    this.pathIndex = 0;
+    this.x = path[0].x; this.y = path[0].y;
+    this.dead = false; this.isBoss = isBoss || false; this.bossType = bossType || null;
+  }
+  update() {
+    const target = path[this.pathIndex + 1];
+    if (!target) { this.reachCastle(); return; }
+    const dx = target.x - this.x, dy = target.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < this.speed) {
+      this.x = target.x; this.y = target.y; this.pathIndex++;
+      if (this.pathIndex >= path.length - 1) this.reachCastle();
+    } else {
+      this.x += (dx / dist) * this.speed;
+      this.y += (dy / dist) * this.speed;
+    }
+    if (this.hp <= 0) {
+      this.dead = true; gold += this.reward; totalGoldEarned += this.reward;
+      spawnParticles(this.x, this.y, this.isBoss ? '#f39c12' : '#e74c3c');
+    }
+  }
+  reachCastle() {
+    this.dead = true;
+    lives -= this.isBoss ? 5 : 1;
+    if (lives <= 0) { lives = 0; gameOver = true; document.getElementById('startBtn').disabled = true; recordScore(totalGoldEarned); }
+  }
+  draw() {
+    const size = this.isBoss ? (this.bossType === 'main' ? GRID * 1.1 : GRID * 0.8) : GRID * 0.6;
+    ctx.fillStyle = this.isBoss ? (this.bossType === 'main' ? '#c0392b' : '#d35400') : (this.hp < this.maxHp * 0.3 ? '#e74c3c' : '#e67e22');
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, size, 0, Math.PI*2);
+    ctx.fill();
+    if (this.isBoss) {
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${GRID * 0.6}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(this.bossType === 'main' ? '💀' : '☠️', this.x, this.y + GRID * 0.2);
+      ctx.textAlign = 'left';
+    }
+    const barW = this.isBoss ? GRID * 1.8 : GRID * 1.1, barH = 3;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(this.x - barW/2, this.y - size - 6, barW, barH);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillRect(this.x - barW/2, this.y - size - 6, barW * (this.hp / this.maxHp), barH);
+  }
+}
+
+function spawnParticles(x, y, color) {
+  for (let i = 0; i < 10; i++) {
+    particles.push({x, y, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 25, color});
+  }
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#4a7c3f';
+  ctx.fillRect(0, 0, W, H);
+  const darkGreen = '#2d5a28';
+  const zone = 5 * GRID, fade = GRID;
+  ctx.fillStyle = darkGreen;
+  ctx.fillRect(0, 0, W, zone - fade);
+  let g = ctx.createLinearGradient(0, zone - fade, 0, zone);
+  g.addColorStop(0, darkGreen); g.addColorStop(1, '#4a7c3f');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, zone - fade, W, fade);
+  ctx.fillStyle = darkGreen;
+  ctx.fillRect(0, H - zone + fade, W, zone - fade);
+  g = ctx.createLinearGradient(0, H - zone, 0, H - zone + fade);
+  g.addColorStop(0, '#4a7c3f'); g.addColorStop(1, darkGreen);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - zone, W, fade);
+}
+
+function drawGrid() {
+  ctx.strokeStyle = 'rgba(0,0,0,0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += GRID) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += GRID) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+}
+
+function drawMountains() {
+  mountains.forEach(m => {
+    const halfW = m.w / 2, h = m.baseY - m.peakY;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.baseY, halfW + 3, GRID * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5d4a3a';
+    ctx.beginPath();
+    ctx.moveTo(m.x - halfW, m.baseY);
+    ctx.bezierCurveTo(m.x - halfW * 0.6, m.peakY + h * 0.3, m.x - halfW * 0.2, m.peakY, m.x, m.peakY);
+    ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4a3a2e';
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.peakY);
+    ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
+    ctx.lineTo(m.x, m.baseY);
+    ctx.closePath(); ctx.fill();
+    const snowH = h / 3, snowBaseY = m.peakY + snowH, snowHW = halfW * 0.35;
+    ctx.fillStyle = '#e8eef0';
+    ctx.beginPath();
+    ctx.moveTo(m.x - snowHW, snowBaseY);
+    ctx.bezierCurveTo(m.x - snowHW * 0.5, m.peakY, m.x, m.peakY, m.x, m.peakY);
+    ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c8d6da';
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.peakY);
+    ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
+    ctx.lineTo(m.x, snowBaseY);
+    ctx.closePath(); ctx.fill();
+  });
+}
+
+function drawHills() {
+  hills.forEach(h => {
+    ctx.fillStyle = '#6b7c3f';
+    ctx.beginPath();
+    ctx.ellipse(h.x, h.y, h.w * 0.5, h.h * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7a6b4a';
+    ctx.beginPath();
+    ctx.ellipse(h.x + h.w * 0.15, h.y - h.h * 0.1, h.w * 0.3, h.h * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawPath() {
+  ctx.strokeStyle = '#8b7355';
+  ctx.lineWidth = GRID;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(path[0].x, path[0].y);
+  for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+  ctx.stroke();
+  ctx.strokeStyle = '#a0896b';
+  ctx.lineWidth = GRID * 0.8;
+  ctx.stroke();
+}
+
+function drawDecorations() {
+  decorations.forEach(d => {
+    if (d.type === 'tree') {
+      ctx.fillStyle = '#5d4037';
+      ctx.fillRect(d.x - 2, d.y, 4, d.size * 0.6);
+      ctx.fillStyle = '#2e7d32';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y - d.size * 0.2, d.size * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.type === 'rock') {
+      ctx.fillStyle = '#616161';
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y, d.size * 0.6, d.size * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#388e3c';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.size * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
 }
 
 function drawGate() {
-  // Gate at path start (left side, row 3)
-  const gx = 0, gy = 3 * TILE;
-  // Pillars
-  ctx.fillStyle = '#8B7355';
-  ctx.fillRect(gx, gy, 10, TILE);
-  ctx.fillRect(gx + TILE - 10, gy, 10, TILE);
-  // Arch top
+  const g = path[0];
+  const gw = GRID * 2, gh = GRID * 3;
+  // Gate body (drawn over path so path appears to come through)
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(g.x - gw/2, g.y - gh/2, gw, gh);
+  // Top and bottom lintels
+  ctx.fillStyle = '#a93226';
+  ctx.fillRect(g.x - gw/2, g.y - gh/2, gw, GRID * 0.4);
+  ctx.fillRect(g.x - gw/2, g.y + gh/2 - GRID * 0.4, gw, GRID * 0.4);
+  // Side pillars
+  ctx.fillStyle = '#a93226';
+  ctx.fillRect(g.x - gw/2, g.y - gh/2, GRID * 0.3, gh);
+  ctx.fillRect(g.x + gw/2 - GRID * 0.3, g.y - gh/2, GRID * 0.3, gh);
+  // Arch opening (cut out to show path behind)
+  ctx.fillStyle = '#7b241c';
+  const archW = GRID * 1.2, archH = GRID * 2;
+  ctx.fillRect(g.x - archW/2, g.y - archH/2, archW, archH);
   ctx.beginPath();
-  ctx.moveTo(gx, gy);
-  ctx.quadraticCurveTo(gx + TILE/2, gy - 14, gx + TILE, gy);
-  ctx.lineTo(gx + TILE, gy + 6);
-  ctx.quadraticCurveTo(gx + TILE/2, gy - 8, gx, gy + 6);
-  ctx.closePath();
-  ctx.fillStyle = '#8B7355';
+  ctx.arc(g.x, g.y - archH/2, archW/2, Math.PI, 0);
   ctx.fill();
   // Label
-  ctx.fillStyle = '#aaa';
-  ctx.font = '10px monospace';
+  ctx.fillStyle = '#fff';
+  ctx.font = `${GRID * 0.4}px monospace`;
   ctx.textAlign = 'center';
-  ctx.fillText('GATE', gx + TILE/2, gy + TILE + 12);
+  ctx.fillText('GATE', g.x, g.y + gh/2 + GRID * 0.6);
+  ctx.textAlign = 'left';
 }
 
 function drawCastle() {
-  // Castle at path end (left side, row 11)
-  const cx = 0, cy = 11 * TILE;
-  // Main body
-  ctx.fillStyle = '#777';
-  ctx.fillRect(cx, cy, TILE, TILE);
-  // Battlements (crenellations)
-  ctx.fillStyle = '#999';
-  const bw = 8, bh = 6;
+  const c = path[path.length - 1];
+  const cx = W - GRID * 1.2, cy = c.y;
+  const wallTop = 5 * GRID, wallBottom = H - 5 * GRID;
+  const wallColor = '#d4c8a8', wallDark = '#c4b898';
+  const bodyColor = '#e8dcc8', bodyDark = '#d8ccb0';
+  const bodyW = GRID * 2.4, bodyH = GRID * 3;
+  const towerW = GRID * 0.8, towerH = GRID * 1.2;
+
+  // Upper wall (extends to right edge)
+  if (cy - bodyH/2 > wallTop) {
+    ctx.fillStyle = wallColor;
+    ctx.fillRect(cx - bodyW/2, wallTop, W - (cx - bodyW/2), cy - bodyH/2 - wallTop);
+    for (let y = wallTop; y < cy - bodyH/2; y += GRID * 0.5) {
+      ctx.fillStyle = wallDark;
+      ctx.fillRect(cx - bodyW/2, y, W - (cx - bodyW/2), 1.5);
+    }
+  }
+  // Lower wall (extends to right edge)
+  if (cy + bodyH/2 < wallBottom) {
+    ctx.fillStyle = wallColor;
+    ctx.fillRect(cx - bodyW/2, cy + bodyH/2, W - (cx - bodyW/2), wallBottom - (cy + bodyH/2));
+    for (let y = cy + bodyH/2; y < wallBottom; y += GRID * 0.5) {
+      ctx.fillStyle = wallDark;
+      ctx.fillRect(cx - bodyW/2, y, W - (cx - bodyW/2), 1.5);
+    }
+  }
+  // Right edge wall fill (fills gap between body top/bottom and edge)
+  ctx.fillStyle = wallColor;
+  ctx.fillRect(cx + bodyW/2, wallTop, W - (cx + bodyW/2), wallBottom - wallTop);
+  for (let y = wallTop; y < wallBottom; y += GRID * 0.5) {
+    ctx.fillStyle = wallDark;
+    ctx.fillRect(cx + bodyW/2, y, W - (cx + bodyW/2), 1.5);
+  }
+
+  // Upper wall tower
+  if (cy - bodyH/2 > wallTop) {
+    const ty = wallTop;
+    ctx.fillStyle = bodyColor;
+    ctx.fillRect(cx - towerW/2, ty - towerH, towerW, towerH);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = bodyDark;
+      ctx.fillRect(cx - towerW/2 + i * (towerW/3), ty - towerH - GRID*0.2, towerW/4, GRID * 0.2);
+    }
+    ctx.fillStyle = bodyDark;
+    ctx.fillRect(cx - towerW/6, ty - towerH + GRID*0.3, towerW/3, GRID*0.5);
+  }
+  // Lower wall tower
+  if (cy + bodyH/2 < wallBottom) {
+    const ty = wallBottom;
+    ctx.fillStyle = bodyColor;
+    ctx.fillRect(cx - towerW/2, ty, towerW, towerH);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = bodyDark;
+      ctx.fillRect(cx - towerW/2 + i * (towerW/3), ty + towerH - GRID*0.2, towerW/4, GRID * 0.2);
+    }
+    ctx.fillStyle = bodyDark;
+    ctx.fillRect(cx - towerW/6, ty + GRID*0.4, towerW/3, GRID*0.5);
+  }
+
+  // Main castle body
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect(cx - bodyW/2, cy - bodyH/2, bodyW, bodyH);
   for (let i = 0; i < 4; i++) {
-    ctx.fillRect(cx + i * 10, cy - bh, bw, bh);
+    ctx.fillStyle = bodyDark;
+    ctx.fillRect(cx - bodyW/2 + i * (bodyW/4), cy - bodyH/2 - GRID*0.25, bodyW/5, GRID * 0.25);
   }
-  // Door (dark arch)
-  ctx.fillStyle = '#222';
+  for (let y = cy - bodyH/2 + GRID*0.5; y < cy + bodyH/2; y += GRID * 0.5) {
+    ctx.fillStyle = bodyDark;
+    ctx.fillRect(cx - bodyW/2, y, bodyW, 1.5);
+  }
+  // Door (path enters here)
+  ctx.fillStyle = '#3d2e0a';
+  const doorW = GRID * 0.8, doorH = GRID * 1.2;
+  ctx.fillRect(cx - bodyW/2 - doorW/2, cy - doorH/2, doorW, doorH);
   ctx.beginPath();
-  ctx.moveTo(cx + 12, cy + TILE);
-  ctx.lineTo(cx + 12, cy + 14);
-  ctx.arc(cx + TILE/2, cy + 14, TILE/2 - 12, Math.PI, 0);
-  ctx.lineTo(cx + TILE - 12, cy + TILE);
-  ctx.closePath();
+  ctx.arc(cx - bodyW/2, cy - doorH/2, doorW/2, Math.PI/2, -Math.PI/2);
   ctx.fill();
-  // Window
-  ctx.fillStyle = '#ff0';
-  ctx.fillRect(cx + TILE/2 - 3, cy + 18, 6, 8);
-  // Label
-  ctx.fillStyle = '#aaa';
-  ctx.font = '10px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('CASTLE', cx + TILE/2, cy + TILE + 12);
-}
-
-function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  // Background grid
-  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= COLS; x++) { ctx.beginPath(); ctx.moveTo(x*TILE,0); ctx.lineTo(x*TILE,ROWS*TILE); ctx.stroke(); }
-  for (let y = 0; y <= ROWS; y++) { ctx.beginPath(); ctx.moveTo(0,y*TILE); ctx.lineTo(COLS*TILE,y*TILE); ctx.stroke(); }
-
-  // Path
-  ctx.fillStyle = '#3a3a5c';
-  for (const [c,r] of PATH) ctx.fillRect(c*TILE, r*TILE, TILE, TILE);
-  ctx.strokeStyle = '#6a6aff';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([8, 6]);
+  // Flag
+  ctx.strokeStyle = '#8a7a5a';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy - bodyH/2 - GRID*0.25); ctx.lineTo(cx, cy - bodyH/2 - GRID*1.1); ctx.stroke();
+  ctx.fillStyle = '#c0392b';
   ctx.beginPath();
-  ctx.moveTo(pathPx[0].x, pathPx[0].y);
-  for (let i = 1; i < pathPx.length; i++) ctx.lineTo(pathPx[i].x, pathPx[i].y);
+  ctx.moveTo(cx, cy - bodyH/2 - GRID*1.1);
+  ctx.lineTo(cx + GRID*0.5, cy - bodyH/2 - GRID*0.9);
+  ctx.lineTo(cx, cy - bodyH/2 - GRID*0.7);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = `${GRID * 0.35}px monospace`;
+  ctx.fillText('CASTLE', cx - bodyW/2, cy + bodyH/2 + GRID * 0.7);
+}
+
+function drawPlacementPreview() {
+  if (mouseX < 0 || mouseY < 0 || gameOver || gameWon) return;
+  const s = snapToGrid(mouseX, mouseY);
+  const valid = isValidPlacement(s.x, s.y);
+  const def = TOWER_TYPES[selectedTower];
+  const range = def.range * GRID;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, range, 0, Math.PI*2);
+  ctx.fillStyle = valid ? 'rgba(46,204,113,0.08)' : 'rgba(231,76,60,0.08)';
+  ctx.fill();
+  ctx.strokeStyle = valid ? 'rgba(46,204,113,0.4)' : 'rgba(231,76,60,0.4)';
+  ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.6;
+  ctx.fillStyle = valid ? def.color : '#e74c3c';
+  const sz = GRID * 0.6;
+  ctx.fillRect(s.x - sz/2, s.y - sz/2, sz, sz);
+  ctx.globalAlpha = 1;
+}
 
-  // Gate & Castle
-  drawGate();
-  drawCastle();
-
-  // Towers
-  for (const t of towers) {
-    ctx.strokeStyle = 'rgba(0,200,255,0.12)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, TOWER_RANGE, 0, Math.PI*2);
-    ctx.stroke();
-    ctx.shadowColor = '#0cf';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#00ccff';
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, 15, 0, Math.PI*2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, 5, 0, Math.PI*2);
-    ctx.fill();
-  }
-
-  // Enemies
-  for (const e of enemies) {
-    ctx.shadowColor = '#f33';
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = '#ff3333';
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, 11, 0, Math.PI*2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    const barW = 26, barH = 5;
-    ctx.fillStyle = '#300';
-    ctx.fillRect(e.x - barW/2, e.y - 20, barW, barH);
-    ctx.fillStyle = '#0f0';
-    ctx.fillRect(e.x - barW/2, e.y - 20, barW * (e.hp / e.maxHp), barH);
-  }
-
-  // Projectiles
-  for (const p of projectiles) {
-    ctx.shadowColor = '#ff0';
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = '#ffff00';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 5, 0, Math.PI*2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  }
-
-  if (!gameRunning) {
-    ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 36px monospace';
+function drawOverlay() {
+  if (gameWon) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#2ecc71';
+    ctx.font = `bold ${GRID * 2}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2);
+    ctx.fillText('🏆 YOU WIN!', W/2, H/2 - GRID);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${GRID * 0.7}px monospace`;
+    ctx.fillText('Castle defended through all 10 waves!', W/2, H/2 + GRID);
+    ctx.textAlign = 'left';
+  } else if (gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#e74c3c';
+    ctx.font = `bold ${GRID * 2}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText('💀 GAME OVER', W/2, H/2 - GRID);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${GRID * 0.7}px monospace`;
+    ctx.fillText('The castle has fallen. Refresh to restart.', W/2, H/2 + GRID);
+    ctx.textAlign = 'left';
   }
 }
 
-function updateHUD() {
+canvas.addEventListener('mousemove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = (e.clientX - r.left) * (W / r.width);
+  mouseY = (e.clientY - r.top) * (H / r.height);
+});
+canvas.addEventListener('mouseleave', () => { mouseX = -100; mouseY = -100; });
+canvas.addEventListener('click', (e) => {
+  if (gameOver || gameWon) return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (W / r.width);
+  const y = (e.clientY - r.top) * (H / r.height);
+  const s = snapToGrid(x, y);
+  const def = TOWER_TYPES[selectedTower];
+  if (gold < def.cost) return;
+  if (!isValidPlacement(s.x, s.y)) return;
+  gold -= def.cost;
+  towers.push(new Tower(s.x, s.y, selectedTower));
+});
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  if (waveActive || gameOver || gameWon) return;
+  wave++;
+  waveActive = true;
+  spawnQueue = wave;
+  spawnTimer = 0;
+  bossSpawned = false;
+  bossToSpawn = wave === 5 ? 'medium' : wave === 10 ? 'main' : null;
+  if (wave >= 10) document.getElementById('startBtn').classList.remove('pulse');
+});
+
+function update() {
+  if (gameOver || gameWon) return;
+  if (waveActive && spawnQueue > 0) {
+    spawnTimer++;
+    if (spawnTimer >= 30) {
+      spawnTimer = 0; spawnQueue--;
+      enemies.push(new Enemy(40 + wave * 20, 1 + wave * 0.1, 10));
+    }
+  }
+  if (waveActive && spawnQueue === 0 && bossToSpawn && !bossSpawned) {
+    bossSpawned = true;
+    if (bossToSpawn === 'medium') enemies.push(new Enemy(300, 0.8, 100, true, 'medium'));
+    else enemies.push(new Enemy(800, 0.6, 1000, true, 'main'));
+  }
+  if (waveActive && spawnQueue === 0 && enemies.length === 0 && (bossToSpawn === null || bossSpawned)) {
+    waveActive = false;
+    if (wave >= 10) {
+      gameWon = true;
+      document.getElementById('startBtn').disabled = true;
+      recordScore(totalGoldEarned);
+    }
+  }
+  enemies.forEach(e => e.update());
+  enemies = enemies.filter(e => !e.dead);
+  towers.forEach(t => t.update());
+  projectiles.forEach(p => {
+    if (p.target.dead) { p.dead = true; return; }
+    const dx = p.target.x - p.x, dy = p.target.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d < GRID * 0.4) { p.target.hp -= p.damage; p.dead = true; }
+    else { p.x += (dx/d)*p.speed; p.y += (dy/d)*p.speed; }
+  });
+  projectiles = projectiles.filter(p => !p.dead);
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life--; });
+  particles = particles.filter(p => p.life > 0);
   document.getElementById('gold').textContent = gold;
   document.getElementById('lives').textContent = lives;
   document.getElementById('wave').textContent = wave;
 }
 
-function loop() {
-  if (gameRunning) { update(); draw(); }
-  requestAnimationFrame(loop);
+function draw() {
+  drawBackground();
+  drawGrid();
+  drawPath();
+  drawHills();
+  drawMountains();
+  drawDecorations();
+  drawGate();
+  drawCastle();
+  towers.forEach(t => t.draw());
+  enemies.forEach(e => e.draw());
+  projectiles.forEach(p => {
+    ctx.fillStyle = p.color || '#f1c40f';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, GRID * 0.2, 0, Math.PI*2);
+    ctx.fill();
+  });
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / 25;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+  });
+  ctx.globalAlpha = 1;
+  drawPlacementPreview();
+  drawOverlay();
 }
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+window.addEventListener('resize', resize);
+resize();
 loop();
 </script>
 </body>
