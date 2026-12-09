@@ -102,8 +102,7 @@ function resize() {
   H = canvas.height = ROWS * GRID;
   buildPath();
   buildMountains();
-  buildDecorations();
-  buildHills();
+  buildPocketMountains();
 }
 
 function snap(v) { return Math.floor(v / GRID) * GRID + GRID / 2; }
@@ -150,29 +149,6 @@ Object.entries(btns).forEach(([key, btn]) => {
   });
 });
 
-let decorations = [];
-function buildDecorations() {
-  decorations = [];
-  for (let i = 0; i < 50; i++) {
-    const x = Math.random() * W;
-    const y = Math.random() * H;
-    if (y < 5 * GRID || y > H - 5 * GRID) continue;
-    let onPath = false;
-    for (let j = 0; j < path.length - 1; j++) {
-      const p1 = path[j], p2 = path[j+1];
-      const dx = p2.x - p1.x, dy = p2.y - p1.y;
-      const len = Math.hypot(dx, dy);
-      if (len === 0) continue;
-      const t = Math.max(0, Math.min(1, ((x-p1.x)*dx + (y-p1.y)*dy) / (len*len)));
-      const px = p1.x + t*dx, py = p1.y + t*dy;
-      if (Math.hypot(x - px, y - py) < GRID * 2.5) { onPath = true; break; }
-    }
-    if (!onPath) {
-      decorations.push({ x, y, type: Math.random() > 0.6 ? 'tree' : (Math.random() > 0.5 ? 'rock' : 'bush'), size: GRID * 0.3 + Math.random() * GRID * 0.3 });
-    }
-  }
-}
-
 let mountains = [];
 function buildMountains() {
   mountains = [];
@@ -192,39 +168,29 @@ function buildMountains() {
   }
 }
 
-let hills = [];
-function buildHills() {
-  hills = [];
-  for (let i = 1; i < path.length - 1; i++) {
-    const prev = path[i-1], cur = path[i], next = path[i+1];
-    const dx1 = cur.x - prev.x, dy1 = cur.y - prev.y;
-    const dx2 = next.x - cur.x, dy2 = next.y - cur.y;
-    if (Math.abs(dx1) !== Math.abs(dx2) || Math.abs(dy1) !== Math.abs(dy2)) {
-      const offset = GRID * 1.5;
-      const angle = Math.atan2(dy2, dx2);
-      const side = (i % 2 === 0) ? 1 : -1;
-      const hx = cur.x + Math.cos(angle + Math.PI/2 * side) * offset;
-      const hy = cur.y + Math.sin(angle + Math.PI/2 * side) * offset;
-      if (hx > GRID && hx < W - GRID && hy > 5*GRID && hy < H - 5*GRID) {
-        hills.push({ x: hx, y: hy, w: GRID, h: GRID * 0.6, dir: side });
-      }
-    }
-  }
-  for (let i = 0; i < 4; i++) {
-    const x = GRID * 5 + Math.random() * (W - GRID * 10);
-    const y = 6 * GRID + Math.random() * (H - 12 * GRID);
-    let onPath = false;
-    for (let j = 0; j < path.length - 1; j++) {
-      const p1 = path[j], p2 = path[j+1];
-      const dx = p2.x - p1.x, dy = p2.y - p1.y;
-      const len = Math.hypot(dx, dy);
-      if (len === 0) continue;
-      const t = Math.max(0, Math.min(1, ((x-p1.x)*dx + (y-p1.y)*dy) / (len*len)));
-      const px = p1.x + t*dx, py = p1.y + t*dy;
-      if (Math.hypot(x - px, y - py) < GRID * 2.5) { onPath = true; break; }
-    }
-    if (!onPath) hills.push({ x, y, w: GRID, h: GRID * 0.5, dir: Math.random() > 0.5 ? 1 : -1 });
-  }
+let pocketMountains = [];
+function buildPocketMountains() {
+  pocketMountains = [];
+  const pockets = [
+    { x1: W*0.15, x2: W*0.3, y: H*0.25, dir: -1 },
+    { x1: W*0.3, x2: W*0.45, y: H*0.75, dir: 1 },
+    { x1: W*0.45, x2: W*0.6, y: H*0.25, dir: -1 },
+    { x1: W*0.6, x2: W*0.75, y: H*0.75, dir: 1 }
+  ];
+  pockets.forEach(p => {
+    const cx = (p.x1 + p.x2) / 2;
+    const span = p.x2 - p.x1;
+    const sizes = [
+      { w: span * 0.4, h: GRID * 1.2, ox: -span * 0.2 },
+      { w: span * 0.55, h: GRID * 2.2, ox: 0 },
+      { w: span * 0.35, h: GRID * 1.6, ox: span * 0.2 }
+    ];
+    sizes.forEach(s => {
+      const baseY = p.y + p.dir * GRID * 0.5;
+      const peakY = p.y + p.dir * (GRID * 0.5 + s.h);
+      pocketMountains.push({ x: cx + s.ox, baseY, peakY, w: s.w });
+    });
+  });
 }
 
 function snapToGrid(x, y) { return { x: Math.floor(x / GRID) * GRID + GRID / 2, y: Math.floor(y / GRID) * GRID + GRID / 2 }; }
@@ -366,52 +332,45 @@ function drawGrid() {
   for (let y = 0; y <= H; y += GRID) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 }
 
-function drawMountains() {
-  mountains.forEach(m => {
-    const halfW = m.w / 2, h = m.baseY - m.peakY;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(m.x, m.baseY, halfW + 3, GRID * 0.25, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#5d4a3a';
-    ctx.beginPath();
-    ctx.moveTo(m.x - halfW, m.baseY);
-    ctx.bezierCurveTo(m.x - halfW * 0.6, m.peakY + h * 0.3, m.x - halfW * 0.2, m.peakY, m.x, m.peakY);
-    ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#4a3a2e';
-    ctx.beginPath();
-    ctx.moveTo(m.x, m.peakY);
-    ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
-    ctx.lineTo(m.x, m.baseY);
-    ctx.closePath(); ctx.fill();
-    const snowH = h / 3, snowBaseY = m.peakY + snowH, snowHW = halfW * 0.35;
-    ctx.fillStyle = '#e8eef0';
-    ctx.beginPath();
-    ctx.moveTo(m.x - snowHW, snowBaseY);
-    ctx.bezierCurveTo(m.x - snowHW * 0.5, m.peakY, m.x, m.peakY, m.x, m.peakY);
-    ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#c8d6da';
-    ctx.beginPath();
-    ctx.moveTo(m.x, m.peakY);
-    ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
-    ctx.lineTo(m.x, snowBaseY);
-    ctx.closePath(); ctx.fill();
-  });
+function drawMountainShape(m) {
+  const halfW = m.w / 2, h = Math.abs(m.baseY - m.peakY);
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.beginPath();
+  ctx.ellipse(m.x, m.baseY, halfW + 3, GRID * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#5d4a3a';
+  ctx.beginPath();
+  ctx.moveTo(m.x - halfW, m.baseY);
+  ctx.bezierCurveTo(m.x - halfW * 0.6, m.peakY + h * 0.3, m.x - halfW * 0.2, m.peakY, m.x, m.peakY);
+  ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4a3a2e';
+  ctx.beginPath();
+  ctx.moveTo(m.x, m.peakY);
+  ctx.bezierCurveTo(m.x + halfW * 0.2, m.peakY, m.x + halfW * 0.6, m.peakY + h * 0.3, m.x + halfW, m.baseY);
+  ctx.lineTo(m.x, m.baseY);
+  ctx.closePath(); ctx.fill();
+  const snowH = h / 3, snowBaseY = m.peakY + (m.peakY < m.baseY ? snowH : -snowH), snowHW = halfW * 0.35;
+  ctx.fillStyle = '#e8eef0';
+  ctx.beginPath();
+  ctx.moveTo(m.x - snowHW, snowBaseY);
+  ctx.bezierCurveTo(m.x - snowHW * 0.5, m.peakY, m.x, m.peakY, m.x, m.peakY);
+  ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c8d6da';
+  ctx.beginPath();
+  ctx.moveTo(m.x, m.peakY);
+  ctx.bezierCurveTo(m.x, m.peakY, m.x + snowHW * 0.5, m.peakY, m.x + snowHW, snowBaseY);
+  ctx.lineTo(m.x, snowBaseY);
+  ctx.closePath(); ctx.fill();
 }
 
-function drawHills() {
-  hills.forEach(h => {
-    ctx.fillStyle = '#6b7c3f';
-    ctx.beginPath();
-    ctx.ellipse(h.x, h.y, h.w * 0.5, h.h * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7a6b4a';
-    ctx.beginPath();
-    ctx.ellipse(h.x + h.w * 0.15, h.y - h.h * 0.1, h.w * 0.3, h.h * 0.35, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
+function drawMountains() {
+  mountains.forEach(m => drawMountainShape(m));
+}
+
+function drawPocketMountains() {
+  pocketMountains.forEach(m => drawMountainShape(m));
 }
 
 function drawPath() {
@@ -428,51 +387,23 @@ function drawPath() {
   ctx.stroke();
 }
 
-function drawDecorations() {
-  decorations.forEach(d => {
-    if (d.type === 'tree') {
-      ctx.fillStyle = '#5d4037';
-      ctx.fillRect(d.x - 2, d.y, 4, d.size * 0.6);
-      ctx.fillStyle = '#2e7d32';
-      ctx.beginPath();
-      ctx.arc(d.x, d.y - d.size * 0.2, d.size * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (d.type === 'rock') {
-      ctx.fillStyle = '#616161';
-      ctx.beginPath();
-      ctx.ellipse(d.x, d.y, d.size * 0.6, d.size * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = '#388e3c';
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.size * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-}
-
 function drawGate() {
   const g = path[0];
   const gw = GRID * 2, gh = GRID * 3;
-  // Gate body (drawn over path so path appears to come through)
   ctx.fillStyle = '#c0392b';
   ctx.fillRect(g.x - gw/2, g.y - gh/2, gw, gh);
-  // Top and bottom lintels
   ctx.fillStyle = '#a93226';
   ctx.fillRect(g.x - gw/2, g.y - gh/2, gw, GRID * 0.4);
   ctx.fillRect(g.x - gw/2, g.y + gh/2 - GRID * 0.4, gw, GRID * 0.4);
-  // Side pillars
   ctx.fillStyle = '#a93226';
   ctx.fillRect(g.x - gw/2, g.y - gh/2, GRID * 0.3, gh);
   ctx.fillRect(g.x + gw/2 - GRID * 0.3, g.y - gh/2, GRID * 0.3, gh);
-  // Arch opening (cut out to show path behind)
   ctx.fillStyle = '#7b241c';
   const archW = GRID * 1.2, archH = GRID * 2;
   ctx.fillRect(g.x - archW/2, g.y - archH/2, archW, archH);
   ctx.beginPath();
   ctx.arc(g.x, g.y - archH/2, archW/2, Math.PI, 0);
   ctx.fill();
-  // Label
   ctx.fillStyle = '#fff';
   ctx.font = `${GRID * 0.4}px monospace`;
   ctx.textAlign = 'center';
@@ -489,7 +420,6 @@ function drawCastle() {
   const bodyW = GRID * 2.4, bodyH = GRID * 3;
   const towerW = GRID * 0.8, towerH = GRID * 1.2;
 
-  // Upper wall (extends to right edge)
   if (cy - bodyH/2 > wallTop) {
     ctx.fillStyle = wallColor;
     ctx.fillRect(cx - bodyW/2, wallTop, W - (cx - bodyW/2), cy - bodyH/2 - wallTop);
@@ -498,7 +428,6 @@ function drawCastle() {
       ctx.fillRect(cx - bodyW/2, y, W - (cx - bodyW/2), 1.5);
     }
   }
-  // Lower wall (extends to right edge)
   if (cy + bodyH/2 < wallBottom) {
     ctx.fillStyle = wallColor;
     ctx.fillRect(cx - bodyW/2, cy + bodyH/2, W - (cx - bodyW/2), wallBottom - (cy + bodyH/2));
@@ -507,7 +436,6 @@ function drawCastle() {
       ctx.fillRect(cx - bodyW/2, y, W - (cx - bodyW/2), 1.5);
     }
   }
-  // Right edge wall fill (fills gap between body top/bottom and edge)
   ctx.fillStyle = wallColor;
   ctx.fillRect(cx + bodyW/2, wallTop, W - (cx + bodyW/2), wallBottom - wallTop);
   for (let y = wallTop; y < wallBottom; y += GRID * 0.5) {
@@ -515,7 +443,6 @@ function drawCastle() {
     ctx.fillRect(cx + bodyW/2, y, W - (cx + bodyW/2), 1.5);
   }
 
-  // Upper wall tower
   if (cy - bodyH/2 > wallTop) {
     const ty = wallTop;
     ctx.fillStyle = bodyColor;
@@ -527,7 +454,6 @@ function drawCastle() {
     ctx.fillStyle = bodyDark;
     ctx.fillRect(cx - towerW/6, ty - towerH + GRID*0.3, towerW/3, GRID*0.5);
   }
-  // Lower wall tower
   if (cy + bodyH/2 < wallBottom) {
     const ty = wallBottom;
     ctx.fillStyle = bodyColor;
@@ -540,7 +466,6 @@ function drawCastle() {
     ctx.fillRect(cx - towerW/6, ty + GRID*0.4, towerW/3, GRID*0.5);
   }
 
-  // Main castle body
   ctx.fillStyle = bodyColor;
   ctx.fillRect(cx - bodyW/2, cy - bodyH/2, bodyW, bodyH);
   for (let i = 0; i < 4; i++) {
@@ -551,14 +476,12 @@ function drawCastle() {
     ctx.fillStyle = bodyDark;
     ctx.fillRect(cx - bodyW/2, y, bodyW, 1.5);
   }
-  // Door (path enters here)
   ctx.fillStyle = '#3d2e0a';
   const doorW = GRID * 0.8, doorH = GRID * 1.2;
   ctx.fillRect(cx - bodyW/2 - doorW/2, cy - doorH/2, doorW, doorH);
   ctx.beginPath();
   ctx.arc(cx - bodyW/2, cy - doorH/2, doorW/2, Math.PI/2, -Math.PI/2);
   ctx.fill();
-  // Flag
   ctx.strokeStyle = '#8a7a5a';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(cx, cy - bodyH/2 - GRID*0.25); ctx.lineTo(cx, cy - bodyH/2 - GRID*1.1); ctx.stroke();
@@ -693,9 +616,8 @@ function draw() {
   drawBackground();
   drawGrid();
   drawPath();
-  drawHills();
+  drawPocketMountains();
   drawMountains();
-  drawDecorations();
   drawGate();
   drawCastle();
   towers.forEach(t => t.draw());
